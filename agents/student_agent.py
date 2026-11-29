@@ -19,8 +19,6 @@ class StudentAgent(Agent):
     def step(self, board, reserves, player, opponent):
         LIMIT = STEP_TIME_LIMIT - 0.3
         WIN = 10_000
-        NEAR_WIN = 5_000
-        DOUBLE_THREAT = 2_000
         REPEAT_PENALTY = 20
         LINE_SCORE = (0, 1, 10, 100, 10_000)
         start = time.perf_counter()
@@ -39,37 +37,12 @@ class StudentAgent(Agent):
             execute_move(b2, r2, who, move)
             return b2, r2
 
-        def can_bring(p, bigger, skip, own, sz, res):
-            if any(res[p][s] for s in range(bigger + 1, NUM_SIZES)):
-                return True
-            if ALLOW_MOVES:
-                for i in range(BOARD_SIZE):
-                    for j in range(BOARD_SIZE):
-                        if own[i][j] == p and sz[i][j] > bigger and (i, j) not in skip:
-                            return True
-            return False
-
-        def add_threat(p, line, own, sz, res, threats):
-            gap = next((i, j) for i, j in line if own[i][j] != p)
-            if can_bring(p, sz[gap[0]][gap[1]], line, own, sz, res):
-                threats[p].append((line, gap))
-
-        def one_cover_stops_all(threat_list, p, own, sz, res):
-            shared = set(threat_list[0][0])
-            for line, _ in threat_list[1:]:
-                shared &= set(line)
-            shared -= {gap for _, gap in threat_list}
-            return any(sz[i][j] < LARGE and can_bring(p, sz[i][j], (), own, sz, res)
-                       for i, j in shared)
-
         def Eval(b, r, to_move):
             owners, sizes = top_view(b)
             own = owners.tolist()
             sz = sizes.tolist()
-            res = r.tolist()
             score = 0
             done = {player: False, opponent: False}
-            threats = {player: [], opponent: []}
             for line in lines:
                 mine = theirs = 0
                 my_large = their_large = False
@@ -86,25 +59,16 @@ class StudentAgent(Agent):
                     score += LINE_SCORE[mine] * 0.5 ** theirs
                     if mine == WIN_LENGTH:
                         done[player] = True
-                    elif mine == WIN_LENGTH - 1:
-                        add_threat(player, line, own, sz, res, threats)
                 if theirs and not my_large:
                     score -= LINE_SCORE[theirs] * 0.5 ** mine
                     if theirs == WIN_LENGTH:
                         done[opponent] = True
-                    elif theirs == WIN_LENGTH - 1:
-                        add_threat(opponent, line, own, sz, res, threats)
 
             mover = 3 - to_move
             if done[to_move]:
                 return WIN if to_move == player else -WIN
             if done[mover]:
                 return WIN if mover == player else -WIN
-            if threats[to_move]:
-                return NEAR_WIN if to_move == player else -NEAR_WIN
-            gaps = {gap for _, gap in threats[mover]}
-            if len(gaps) > 1 and not one_cover_stops_all(threats[mover], to_move, own, sz, res):
-                score += DOUBLE_THREAT if mover == player else -DOUBLE_THREAT
             return score
 
         def ordered(b, r, mover, moves, depth):
